@@ -38,10 +38,11 @@ jobs:
       - name: Run 130+ core & anti-bot regression tests
         run: python tests/run_tests.py
 
-      - name: Run popup quiz & progress format tests
+      - name: Run popup quiz, progress format & per-course rewatch tests
         run: |
           python tests/test_popup.py
           python tests/test_progress.py
+          python tests/test_per_course_rewatch.py
 
       - name: Dry-run CLI checks (Daily 25m & All-in-one modes)
         run: |

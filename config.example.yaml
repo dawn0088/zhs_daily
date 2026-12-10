@@ -41,17 +41,19 @@ pacer:
   away_chance: 0.04           # 每次上报有 4% 概率追加一段"人离开了"
   away_extra: [70, 180]
   inter_video_rest: [4, 60]
+  inter_course_rest: [180, 480] # 每门课刷满 26 分钟后，切下一门课前随机休息 3~8 分钟
   real_millisecond_ts: true   # 必须 true。false 会退化成 *000 结尾的机器人时间戳
   ts_jitter_ms: [-40, 40]
 
 # ---------- 会话与配额 ----------
 budget:
   enabled: true
-  session_minutes: [45, 65]   # 单次连续会话墙钟上限（需大于 daily_minutes + 视频间休息耗时）
+  session_minutes: [180, 240] # 兼容多门课串行总耗时（每门 26 分钟 + 课间休息）
   rest_minutes: [20, 55]      # 到点强制休息
-  daily_minutes: 26           # 单日总时长上限（留 1 分钟余量确保记满 25 分钟习惯分；设为 0 表示不限时一口气刷完）
-  daily_sessions: 2           # 正常 1 次；第一次失败时允许当天重试 1 次（设为 0 表示不限次数）
-  per_course_minutes: 0       # 单门课时限，0 = 不限
+  daily_minutes: 0            # 0 = 不限全账号总分钟（由下方 per_course_daily_minutes 按门控制）
+  daily_sessions: 0           # 0 = 不限会话次数（支持多门课断点续跑）
+  per_course_minutes: 0       # 单门课累计总上限，0 = 不限
+  per_course_daily_minutes: 26 # 每门启用课程每日各自刷满 26 分钟（稳拿 25 分钟习惯分）
 
 # ---------- 风控总控 ----------
 guard:
@@ -87,6 +89,9 @@ study:
   prime_video: true           # 拉一次播放地址和首个分片，制造 CDN 侧流量痕迹
   quiz_delay: [2, 7]          # 弹题从出现到提交的人为延迟
   max_video_seconds: 14400
+  rewatch_completed: true     # 100% 已完成课程自动轮换重播补满当日 26 分钟
+  rewatch_order: "rotate"     # rotate = 按视频列表顺序轮换
+  rewatch_cursor_file: "./state/rewatch_cursor.json"
 
 # ---------- AI 课程与弹题兜底答题 ----------
 ai:
@@ -114,7 +119,11 @@ notify:
   dingtalk_webhook: ""
   telegram_bot_token: ""
   telegram_chat_id: ""
+  pushdeer_key: ""                                       # 填入 PushDeer Key 启用手机每日日报与异常告警
+  pushdeer_endpoint: "https://api2.pushdeer.com/message/push"
   local_beep: true
+  local_popup: true                                      # 登录过期/风控/异常时电脑弹窗提醒
+  local_popup_on_success: false                          # 正常完成默认静默不弹窗
 
 # ---------- 日志 ----------
 log:

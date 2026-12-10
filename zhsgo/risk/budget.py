@@ -19,7 +19,7 @@ from datetime import date
 from typing import Optional, Tuple
 
 from ..clock import Clock
-from ..errors import BudgetExhausted
+from ..errors import BudgetExhausted, CourseQuotaReached
 from ..logger import risk as risk_log
 
 
@@ -35,6 +35,8 @@ class BudgetConfig:
     daily_sessions: int = 2
     # 单门课程的时限（分钟），0 表示不限。对应原项目 -l
     per_course_minutes: float = 0.0
+    # 每门启用课程每日各自达标时长（分钟），<=0 表示不启用按课独立配额
+    per_course_daily_minutes: float = 0.0
 
 
 class Budget:
@@ -90,6 +92,18 @@ class Budget:
             q.clear()
             q.update({"date": today, "seconds": 0.0, "sessions": 0, "course_time": {}})
 
+    # ------------------------------------------------------------ 查询
+
+    def course_seconds(self, course_id: str) -> float:
+        return float(self._course_time.get(str(course_id), 0.0))
+
+    def is_course_done(self, course_id: str) -> bool:
+        return (
+            self.cfg.enabled
+            and self.cfg.per_course_daily_minutes > 0
+            and self.course_seconds(str(course_id)) >= self.cfg.per_course_daily_minutes * 60.0
+        )
+
     # ------------------------------------------------------------ 纪律
 
     def _roll_session_target(self) -> float:
@@ -100,6 +114,14 @@ class Budget:
         """进入下一个视频前调用。返回需要先休息的秒数（0 = 立即继续）。"""
         if not self.cfg.enabled:
             return 0.0
+
+        if course_id is not None and self.cfg.per_course_daily_minutes > 0:
+            used = self.course_seconds(str(course_id))
+            if used >= self.cfg.per_course_daily_minutes * 60.0:
+                raise CourseQuotaReached(
+                    f"课程 {course_id} 今日已学 {used / 60:.1f} 分钟，"
+                    f"达到单课目标 {self.cfg.per_course_daily_minutes:.0f} 分钟"
+                )
 
         total = float(self.q.get("seconds", 0.0))
         if self.cfg.daily_minutes > 0 and total >= self.cfg.daily_minutes * 60.0:
@@ -153,17 +175,21 @@ class Budget:
         return 0.0
 
     def tick(self, seconds: float, course_id: Optional[str] = None) -> None:
-        """累加学习时长；超过单日上限时抛 `BudgetExhausted` 中断循环。
-
-        让 tick 抛异常而不是返回布尔值，是因为"到点收工"必须沿着嵌套的
-        课程/章节/视频循环一路退出 —— 异常是最省事也最不容易漏的通道。
-        """
+        """累加学习时长；达标时抛 `CourseQuotaReached` 或 `BudgetExhausted` 中断循环。"""
         if not self.cfg.enabled or seconds <= 0:
             return
         self.q["seconds"] = float(self.q.get("seconds", 0.0)) + seconds
         if course_id is not None:
             key = str(course_id)
             self._course_time[key] = float(self._course_time.get(key, 0.0)) + seconds
+            if (
+                self.cfg.per_course_daily_minutes > 0
+                and self._course_time[key] >= self.cfg.per_course_daily_minutes * 60.0
+            ):
+                raise CourseQuotaReached(
+                    f"课程 {key} 今日已学 {self._course_time[key] / 60:.1f} 分钟，"
+                    f"达到单课目标 {self.cfg.per_course_daily_minutes:.0f} 分钟"
+                )
 
         if self.cfg.daily_minutes > 0 and self.daily_seconds() >= self.cfg.daily_minutes * 60.0:
             raise BudgetExhausted(

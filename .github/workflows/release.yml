@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "可选：填写版本号（如 v1.3.0）将直接自动创建并发布 GitHub Release；留空则仅生成 Actions 构建产物供下载"
+        description: "可选：填写版本号（如 v2.0.0）将直接自动创建并发布 GitHub Release；留空则仅生成 Actions 构建产物供下载"
         required: false
         default: ""
 
@@ -41,6 +41,7 @@ jobs:
           python tests/run_tests.py
           python tests/test_popup.py
           python tests/test_progress.py
+          python tests/test_per_course_rewatch.py
 
       - name: Build Full & Lite Windows executables + ZIP bundles
         run: python packaging/build.py release
@@ -74,15 +75,24 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }}
-          name: "zhs_daily ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }} · 免安装开箱即用版"
+          name: "zhs_daily ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }} · 多课程 25 分钟打卡与重播版"
           body: |
-            ### 📦 免安装开箱即用下载指南（新手小白无需安装 Python）
+            > 基于原作者 **Violiate** 的开源项目 [`Violiate/zhs_daily`](https://github.com/Violiate/zhs_daily)（`v1.0.1`）二次开发增强。
+
+            ### ✨ 本版核心更新（基于 `v1.0.1`）
+            - **100% 已完成课程自动轮换重播**：新增 `study.rewatch_completed` 与游标持久化，优先刷未完成视频，全 100% 后自动按顺序从 `0s` 合法重播凑满每日目标，并在进度上报中拆分视频位置与累计学习总时长以兼容服务端 `code=-8` 校验。
+            - **每门启用课独立刷满 26 分钟**：新增 `budget.per_course_daily_minutes` 与 `CourseQuotaReached`，每门课各自稳拿 25 分钟习惯分后自动落库切换下一门，课间随机休息 3~8 分钟（`inter_course_rest`），支持同日断点续跑与单课错误隔离。
+            - **`courses.json` 选课开关生效**：`--fetch` 自动合并并保留各课程 `enabled: true/false` 状态，支持 `--course` 临时覆盖。
+            - **逐门 `--status` + 异常弹窗 + PushDeer 推送**：`--status` 逐门显示已学分钟数；新增 PushDeer 手机日报/告警与 Windows 非阻塞异常弹窗。
+            - **计划任务脚本升级**：`install_task.ps1` 移除硬编码 `--minutes 26`，超时放宽至 4 小时，默认每日 `09:00`（+ `0~15` 分钟随机延迟）运行。
+
+            ### 📦 免安装开箱即用下载指南（无需安装 Python）
 
             | 文件名 | 适用人群与说明 |
             | :--- | :--- |
-            | **`zhs-daily-windows-x64.zip`** *(强烈推荐)* | **完整开箱即用包**：内置完整运行环境、OCR 验证码自动识别模型与一键启动脚本（`run_login.bat` / `run_daily.bat` / `run_all.bat`）。解压后直接双击 `zhs-daily.exe` 或 `.bat` 即可使用！ |
-            | **`zhs-daily-lite-windows-x64.zip`** | **轻量便携包（~15MB）**：不含本地 OCR 模型库，体积小巧，支持扫码登录、每日 25 分钟打卡、一口气刷完与 AI 弹题作答。 |
-            | `zhs-daily.exe` / `zhs-daily-lite.exe` | 独立单文件可执行程序，直接双击即可弹出数字交互菜单（`[1] 每日 25 分钟打卡` / `[2] 一口气刷完` / `[4] 扫码登录`）。 |
+            | **`zhs-daily-windows-x64.zip`** *(推荐)* | **完整开箱即用包**：内置完整运行环境、OCR 验证码自动识别模型与一键脚本（`run_login.bat` / `run_daily.bat` / `run_all.bat` / `install_task.ps1`）。 |
+            | **`zhs-daily-lite-windows-x64.zip`** | **轻量便携包**：不含本地 OCR 模型库，体积小巧，支持扫码登录、每门课每日 25 分钟打卡、重播与 AI 弹题作答。 |
+            | `zhs-daily.exe` / `zhs-daily-lite.exe` | 独立单文件可执行程序，直接双击即可弹出中文数字菜单。 |
           files: |
             dist/zhs-daily-windows-x64.zip
             dist/zhs-daily-lite-windows-x64.zip

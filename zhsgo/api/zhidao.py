@@ -203,7 +203,8 @@ class ZhidaoApi:
 
     def report_progress(self, rac_id: str, video: AttrDict, course: AttrDict,
                         played_time: float, last_submit: float, watch_point: str,
-                        token_id: str, *, initial: bool = False) -> AttrDict:
+                        token_id: str, *, initial: bool = False,
+                        study_total_time: Optional[float] = None) -> AttrDict:
         """学习进度上报。
 
         2026-11 前端实际协议（与早期单接口协议不同）：
@@ -217,17 +218,21 @@ class ZhidaoApi:
         """
         if not initial:
             return self.report_cache(rac_id, video, course, played_time,
-                                     last_submit, watch_point, token_id)
+                                     last_submit, watch_point, token_id,
+                                     study_total_time=study_total_time)
         return self.report_db(rac_id, video, course, played_time,
                               last_submit, watch_point, token_id,
-                              context="初始化学习进度" if abs(played_time - last_submit) < 1e-6 else "保存数据库进度")
+                              context="初始化学习进度" if abs(played_time - last_submit) < 1e-6 else "保存数据库进度",
+                              study_total_time=study_total_time)
 
     def report_db(self, rac_id: str, video: AttrDict, course: AttrDict,
                   played_time: float, last_submit: float, watch_point: str,
-                  token_id: str, *, context: str = "保存数据库进度") -> AttrDict:
+                  token_id: str, *, context: str = "保存数据库进度",
+                  study_total_time: Optional[float] = None) -> AttrDict:
         """数据库层持久化上报（视频打开、视频完成、配额收工落盘时调用）。"""
         uuid = self.uuid_provider()
-        total = int(max(0, played_time))
+        pos = int(max(0, played_time))
+        total_study = int(max(0, played_time if study_total_time is None else study_total_time))
         raw_ev = [
             course.recruitId,
             video.lessonId,
@@ -236,8 +241,8 @@ class ZhidaoApi:
             video.chapterId,
             0,                       # studyStatus，前端恒 0
             max(0, int(played_time - last_submit)),
-            total,
-            total,
+            total_study,             # studyTotalTime（服务端校验不得下降）
+            pos,                     # 视频当前播放位置
             uuid + self.UUID_SUFFIX,
         ]
         data = {
@@ -251,7 +256,7 @@ class ZhidaoApi:
 
     def report_cache(self, rac_id: str, video: AttrDict, course: AttrDict,
                      played_time: float, last_submit: float, watch_point: str,
-                     token_id: str) -> AttrDict:
+                     token_id: str, *, study_total_time: Optional[float] = None) -> AttrDict:
         """播放过程中的缓存层上报。
 
         字段顺序来自 2026-11 H5 `svcpEveryOnceInAWhile`：
@@ -259,14 +264,15 @@ class ZhidaoApi:
         totalStudyTime, lastViewVideoId, smallLessonId, playTimes, uuid+"zhs"
         """
         uuid = self.uuid_provider()
-        total = int(max(0, played_time))
+        pos = int(max(0, played_time))
+        total_study = int(max(0, played_time if study_total_time is None else study_total_time))
         raw_ev = [
             course.recruitId,
             video.chapterId,
             course.courseInfo.courseId,
             video.lessonId,
-            total,
-            total,
+            pos,
+            total_study,
             video.videoId,
             video.id,
             max(0, int(played_time - last_submit)),

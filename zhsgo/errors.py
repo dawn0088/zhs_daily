@@ -61,6 +61,10 @@ class TimeLimitExceeded(ZhsError):
     """单门课程的时限用尽。"""
 
 
+class CourseQuotaReached(ZhsError):
+    """单门课程达到今日目标时长，正常切换下一门课。"""
+
+
 class RelayUnavailable(ZhsError):
     """验证码中继不可用（没装 playwright / 浏览器启动失败）。"""
 

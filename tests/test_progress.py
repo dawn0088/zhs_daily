@@ -55,7 +55,21 @@ def test_periodic_cache_fields():
     assert "courseId" not in api.captured["data"]
 
 
+def test_rewatch_study_total_time_separation():
+    api = make_api()
+    api.report_progress("rac", VIDEO, COURSE, 35, 20, "2,3", "TOKEN", study_total_time=335)
+    assert api.captured["url"].endswith("/saveCacheIntervalTimeV2")
+    raw_cache = rev_ev(api.captured["data"]["sdsew"])
+    assert raw_cache == "100001;400001;200001;300001;35;335;500001;0;15;UUIDzhs", raw_cache
+
+    api.report_progress("rac", VIDEO, COURSE, 35, 35, "0,1", "TOKEN", initial=True, study_total_time=335)
+    assert api.captured["url"].endswith("/saveDatabaseIntervalTimeV2")
+    raw_db = rev_ev(api.captured["data"]["sdsew"])
+    assert raw_db == "100001;300001;0;500001;400001;0;0;335;35;UUIDzhs", raw_db
+
+
 if __name__ == "__main__":
     test_initial_db_fields()
     test_periodic_cache_fields()
+    test_rewatch_study_total_time_separation()
     print("progress format tests PASS")

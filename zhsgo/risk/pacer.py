@@ -52,6 +52,8 @@ class PacerConfig:
     away_extra: Tuple[float, float] = (70.0, 200.0)
     # 视频之间的休息
     inter_video_rest: Tuple[float, float] = (4.0, 90.0)
+    # 课程之间的休息（秒，默认 3~8 分钟）
+    inter_course_rest: Tuple[float, float] = (180.0, 480.0)
     # 时间戳
     real_millisecond_ts: bool = True
     ts_jitter_ms: Tuple[int, int] = (-40, 40)
@@ -150,6 +152,15 @@ class Pacer:
         if not c.enabled:
             return 0.0
         return random.uniform(*c.inter_video_rest)
+
+    def rest_between_courses(self) -> float:
+        c = self.cfg
+        if not c.enabled:
+            return 0.0
+        lo, hi = c.inter_course_rest
+        if hi <= 0:
+            return 0.0
+        return random.uniform(max(0.0, lo), hi)
 
     # ------------------------------------------------------------ 诊断
 

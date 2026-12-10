@@ -5,7 +5,7 @@
 #
 # Usage (normal PowerShell, no Admin required):
 #   powershell -ExecutionPolicy Bypass -File .\install_task.ps1
-#   powershell -ExecutionPolicy Bypass -File .\install_task.ps1 -Time 20:30 -Minutes 26
+#   powershell -ExecutionPolicy Bypass -File .\install_task.ps1 -Time 09:00 -PerCourseMinutes 26
 #   powershell -ExecutionPolicy Bypass -File .\install_task.ps1 -RunNow
 #   powershell -ExecutionPolicy Bypass -File .\install_task.ps1 -Uninstall
 
@@ -13,7 +13,7 @@ param(
     [string]$TaskName = "ZhihuishuDaily25Min",
     [Alias("At")]
     [string]$Time = "09:00",
-    [int]$Minutes = 26,
+    [int]$PerCourseMinutes = 0,
     [int]$RandomDelayMinutes = 15,
     [switch]$RunNow,
     [switch]$Uninstall
@@ -40,12 +40,17 @@ $configPath = Join-Path $Root "config.yaml"
 $exeFull = Join-Path $Root "zhs-daily.exe"
 $exeLite = Join-Path $Root "zhs-daily-lite.exe"
 
+$extraArgs = ""
+if ($PerCourseMinutes -gt 0) {
+    $extraArgs = " --per-course-minutes $PerCourseMinutes"
+}
+
 if (Test-Path $exeFull) {
     $exePath = $exeFull
-    $argLine = "--config `"$configPath`" --minutes $Minutes --unattended"
+    $argLine = "--config `"$configPath`"$extraArgs --unattended"
 } elseif (Test-Path $exeLite) {
     $exePath = $exeLite
-    $argLine = "--config `"$configPath`" --minutes $Minutes --unattended"
+    $argLine = "--config `"$configPath`"$extraArgs --unattended"
 } else {
     $python = Join-Path $Root ".venv\Scripts\python.exe"
     if (-not (Test-Path $python)) {
@@ -60,7 +65,7 @@ if (Test-Path $exeFull) {
         throw "daily.py not found: $daily"
     }
     $exePath = $python
-    $argLine = "`"$daily`" --config `"$configPath`" --minutes $Minutes --unattended"
+    $argLine = "`"$daily`" --config `"$configPath`"$extraArgs --unattended"
 }
 
 $action = New-ScheduledTaskAction -Execute $exePath -Argument $argLine -WorkingDirectory $Root
@@ -77,7 +82,7 @@ $settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -MultipleInstances IgnoreNew `
-    -ExecutionTimeLimit (New-TimeSpan -Hours 1) `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 4) `
     -RestartCount 2 `
     -RestartInterval (New-TimeSpan -Minutes 10)
 
@@ -88,11 +93,14 @@ $principal = New-ScheduledTaskPrincipal -UserId $userId `
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
     -Settings $settings -Principal $principal -Force | Out-Null
 
+$targetDesc = if ($PerCourseMinutes -gt 0) { "$PerCourseMinutes min per enabled course" } else { "from config.yaml (default 26 min per enabled course)" }
 Write-Host "============================================================"
 Write-Host "[OK] Scheduled task registered: $TaskName"
 Write-Host "  Schedule Time : Daily at $Time (+ 0~$RandomDelayMinutes min random delay)"
-Write-Host "  Daily Target  : $Minutes minutes"
+Write-Host "  Daily Target  : $targetDesc"
+Write-Host "  Time Limit    : 4 hours"
 Write-Host "  Executable    : $exePath"
+Write-Host "  Arguments     : $argLine"
 Write-Host "  Working Dir   : $Root"
 Write-Host "============================================================"
 Write-Host ""

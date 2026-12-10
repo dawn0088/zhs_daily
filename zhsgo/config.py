@@ -42,6 +42,12 @@ class StudyConfig:
     quiz_delay: Tuple[float, float] = (2.0, 6.0)
     # 单视频上报前的最大等待，用于避免极端长视频卡死
     max_video_seconds: float = 4 * 3600.0
+    # 已 100% 完成的课程是否继续重播补满当日单课时长
+    rewatch_completed: bool = False
+    # 重播选片顺序（rotate = 按视频列表顺序轮换）
+    rewatch_order: str = "rotate"
+    # 重播游标持久化文件
+    rewatch_cursor_file: str = "./state/rewatch_cursor.json"
 
 
 @dataclass
@@ -80,7 +86,11 @@ class NotifyConfig:
     dingtalk_webhook: str = ""
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    pushdeer_key: str = ""
+    pushdeer_endpoint: str = "https://api2.pushdeer.com/message/push"
     local_beep: bool = True
+    local_popup: bool = True
+    local_popup_on_success: bool = False
 
 
 @dataclass
@@ -114,7 +124,7 @@ class Config:
 
     @classmethod
     def load(cls, path: Optional[str] = None) -> "Config":
-        from .paths import app_root, find_resource
+        from .paths import app_root
 
         path = path or os.path.join(app_root(), DEFAULT_CONFIG_NAME)
         if not os.path.isfile(path):
@@ -180,6 +190,7 @@ class Config:
         # 不修它的话，从别的目录启动 daily.py 会把配额写到 cwd 下，
         # 计划任务和手动运行就会各算各的 25 分钟。
         self.budget.state_file = fix(self.budget.state_file)
+        self.study.rewatch_cursor_file = fix(self.study.rewatch_cursor_file)
         self.log.dir = fix(self.log.dir)
         self.relay.user_data_dir = fix(self.relay.user_data_dir)
         self.relay.screenshot_dir = fix(self.relay.screenshot_dir)
@@ -205,6 +216,14 @@ class Config:
         log_cfg = asdict(self.log)
         log_cfg["dir"] = self._relativize(log_cfg.get("dir", ""))
 
+        study_cfg = _tuples_to_lists(asdict(self.study))
+        study_cfg["rewatch_cursor_file"] = self._relativize(
+            study_cfg.get("rewatch_cursor_file", "")
+        )
+
+        budget_cfg = _tuples_to_lists(asdict(self.budget))
+        budget_cfg["state_file"] = self._relativize(budget_cfg.get("state_file", ""))
+
         return {
             "state_file": self._relativize(self.state_file),
             "proxies": dict(self.proxies),
@@ -212,10 +231,10 @@ class Config:
             "auth": asdict(self.auth),
             "fingerprint": self.fingerprint.to_dict(),
             "pacer": _tuples_to_lists(asdict(self.pacer)),
-            "budget": _tuples_to_lists(asdict(self.budget)),
+            "budget": budget_cfg,
             "guard": _tuples_to_lists(asdict(self.guard)),
             "relay": relay,
-            "study": _tuples_to_lists(asdict(self.study)),
+            "study": study_cfg,
             "ai": _tuples_to_lists(asdict(self.ai)),
             "notify": asdict(self.notify),
             "log": log_cfg,
@@ -250,6 +269,10 @@ class Config:
             problems.append(f"fingerprint.chrome_major={self.fingerprint.chrome_major} 版本号失真")
         if self.budget.daily_minutes > 480:
             problems.append(f"budget.daily_minutes={self.budget.daily_minutes} 分钟过长，真人不可能")
+        if self.budget.per_course_daily_minutes > 240:
+            problems.append(
+                f"budget.per_course_daily_minutes={self.budget.per_course_daily_minutes} 分钟过长，真人不可能"
+            )
         if self.pacer.report_interval[1] - self.pacer.report_interval[0] < 5:
             problems.append("pacer.report_interval 区间太窄，节拍会退化成固定值")
         if self.ai.enabled and self.ai.backend == "openai" and not self.ai.openai.api_key:
@@ -333,10 +356,12 @@ pacer:
   max_speed: 1.5
   default_speed: 1.0
   report_interval: [20, 40]
+  inter_course_rest: [180, 480]
 budget:
-  session_minutes: [45, 65]
-  daily_minutes: 26
-  daily_sessions: 2
+  session_minutes: [180, 240]
+  daily_minutes: 0
+  daily_sessions: 0
+  per_course_daily_minutes: 26
 relay:
   enabled: true
   headless: false
@@ -345,10 +370,20 @@ study:
   end_threshold: 0.99
   initial_report: true
   prime_video: true
+  rewatch_completed: true
+  rewatch_order: "rotate"
+  rewatch_cursor_file: "./state/rewatch_cursor.json"
 ai:
   enabled: true
   backend: zhidao
   skip_exam: true
+notify:
+  enabled: true
+  local_beep: true
+  local_popup: true
+  local_popup_on_success: false
+  pushdeer_key: ""
+  pushdeer_endpoint: "https://api2.pushdeer.com/message/push"
 """
 
 
@@ -390,4 +425,3 @@ def _bootstrap_config(target: str) -> None:
         print("=" * 68)
     except Exception as e:  # pragma: no cover
         print(f"[!] 生成默认配置失败: {e}")
-
